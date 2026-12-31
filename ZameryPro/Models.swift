@@ -1,0 +1,125 @@
+import Foundation
+import SwiftUI
+
+struct Measurement: Identifiable, Codable {
+    var id = UUID()
+    var startX: Double
+    var startY: Double
+    var endX: Double
+    var endY: Double
+    var valueMM: Double
+    var label: String
+}
+
+struct PhotoRecord: Identifiable, Codable {
+    var id = UUID()
+    var fileName: String
+    var title: String
+    var createdAt = Date()
+    var calibrationPixels: Double?
+    var calibrationMM: Double?
+    var measurements: [Measurement] = []
+}
+
+struct ProjectRecord: Identifiable, Codable {
+    var id = UUID()
+    var name: String
+    var createdAt = Date()
+    var updatedAt = Date()
+    var photos: [PhotoRecord] = []
+}
+
+@MainActor
+final class ProjectStore: ObservableObject {
+    @Published private(set) var projects: [ProjectRecord] = []
+    private let fm = FileManager.default
+    private var root: URL {
+        fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("ZameryPro", isDirectory: true)
+    }
+    private var dataURL: URL { root.appendingPathComponent("projects.json") }
+
+    init() {
+        try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+        load()
+    }
+
+    func createProject(_ name: String) {
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        projects.insert(ProjectRecord(name: cleaned), at: 0)
+        save()
+    }
+
+    func delete(_ project: ProjectRecord) {
+        for photo in project.photos { try? fm.removeItem(at: root.appendingPathComponent(photo.fileName)) }
+        projects.removeAll { $0.id == project.id }
+        save()
+    }
+
+    func addPhoto(data: Data, title: String, to projectID: UUID) {
+        guard let index = projects.firstIndex(where: { $0.id == projectID }) else { return }
+        let name = UUID().uuidString + ".jpg"
+        do {
+            try data.write(to: root.appendingPathComponent(name), options: .atomic)
+            projects[index].photos.append(PhotoRecord(fileName: name, title: title))
+            touch(index)
+        } catch { }
+    }
+
+    func imageURL(for photo: PhotoRecord) -> URL { root.appendingPathComponent(photo.fileName) }
+    func imageData(for photo: PhotoRecord) -> Data? { try? Data(contentsOf: imageURL(for: photo)) }
+
+    func duplicate(_ photo: PhotoRecord, in projectID: UUID) {
+        guard let index = projects.firstIndex(where: { $0.id == projectID }),
+              let data = imageData(for: photo) else { return }
+        addPhoto(data: data, title: photo.title + " — копия", to: projectID)
+    }
+
+    func updatePhoto(_ photo: PhotoRecord, projectID: UUID, _ change: (inout PhotoRecord) -> Void) {
+        guard let p = projects.firstIndex(where: { $0.id == projectID }),
+              let i = projects[p].photos.firstIndex(where: { $0.id == photo.id }) else { return }
+        change(&projects[p].photos[i])
+        touch(p)
+    }
+
+    func removePhoto(_ photo: PhotoRecord, from projectID: UUID) {
+        guard let p = projects.firstIndex(where: { $0.id == projectID }) else { return }
+        try? fm.removeItem(at: imageURL(for: photo))
+        projects[p].photos.removeAll { $0.id == photo.id }
+        touch(p)
+    }
+
+    func exportPDF(_ project: ProjectRecord) -> URL? {
+        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842))
+        let out = root.appendingPathComponent("Замеры-\(project.name).pdf")
+        do {
+            try renderer.writePDF(to: out) { context in
+                for photo in project.photos {
+                    context.beginPage()
+                    let title = "\(project.name) · \(photo.title)"
+                    (title as NSString).draw(at: CGPoint(x: 32, y: 28), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 18)])
+                    if let image = imageData(for: photo).flatMap(UIImage.init(data:)) {
+                        let rect = CGRect(x: 32, y: 70, width: 531, height: 690)
+                        let scale = min(rect.width / image.size.width, rect.height / image.size.height)
+                        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+                        image.draw(in: CGRect(x: rect.midX - size.width/2, y: rect.midY - size.height/2, width: size.width, height: size.height))
+                    }
+                    let summary = photo.measurements.map { "\($0.label): \(Int($0.valueMM)) мм" }.joined(separator: "   ")
+                    (summary as NSString).draw(at: CGPoint(x: 32, y: 780), withAttributes: [.font: UIFont.systemFont(ofSize: 11)])
+                }
+            }
+            return out
+        } catch { return nil }
+    }
+
+    private func touch(_ index: Int) { projects[index].updatedAt = Date(); save() }
+    private func load() {
+        guard let data = try? Data(contentsOf: dataURL),
+              let decoded = try? JSONDecoder().decode([ProjectRecord].self, from: data) else { return }
+        projects = decoded
+    }
+    private func save() {
+        guard let data = try? JSONEncoder().encode(projects) else { return }
+        try? data.write(to: dataURL, options: .atomic)
+    }
+}
