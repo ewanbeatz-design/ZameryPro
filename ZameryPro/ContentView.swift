@@ -184,6 +184,9 @@ struct PhotoEditorView: View {
     @State private var editingMeasurement: Measurement?
     @State private var editingLabel = ""
     @State private var editingValue = ""
+    @State private var editLinesMode = false
+    @State private var activeHandle: String?
+    @State private var activeMeasurementID: UUID?
 
     private var currentPhoto: PhotoRecord {
         store.projects.first(where: { $0.id == projectID })?.photos.first(where: { $0.id == photo.id }) ?? photo
@@ -197,7 +200,10 @@ struct PhotoEditorView: View {
                 Text(photo.title).font(.headline)
                     .lineLimit(1)
                 Spacer()
-                Button { isCalibrating = true; firstPoint = nil; secondPoint = nil; calibrationPixelDistance = nil; dragStart = nil; dragEnd = nil } label: {
+                Button { editLinesMode.toggle(); isCalibrating = false; activeHandle = nil; activeMeasurementID = nil } label: {
+                    Label(editLinesMode ? "Готово" : "Править", systemImage: editLinesMode ? "checkmark" : "point.topleft.down.to.point.bottomright.curvepath")
+                }
+                Button { isCalibrating = true; editLinesMode = false; firstPoint = nil; secondPoint = nil; calibrationPixelDistance = nil; dragStart = nil; dragEnd = nil } label: {
                     Label("Масштаб", systemImage: "ruler").font(.subheadline.weight(.semibold))
                 }
             }.padding().background(Color(red: 0.10, green: 0.12, blue: 0.15))
@@ -238,6 +244,14 @@ struct PhotoEditorView: View {
                                     if isCalibrating {
                                         if firstPoint == nil { firstPoint = clamp(value.startLocation, to: fitted) }
                                         secondPoint = p
+                                    } else if editLinesMode {
+                                        if activeHandle == nil, let hit = nearestHandle(to: clamp(value.startLocation, to: fitted), in: fitted) {
+                                            activeMeasurementID = hit.id
+                                            activeHandle = hit.handle
+                                        }
+                                        if let id = activeMeasurementID, let handle = activeHandle {
+                                            updateHandle(id: id, handle: handle, point: p, imageRect: fitted)
+                                        }
                                     } else {
                                         if dragStart == nil { dragStart = p }
                                         dragEnd = p
@@ -251,6 +265,9 @@ struct PhotoEditorView: View {
                                         secondPoint = p
                                         let pixelDistance = hypot((p.x-a.x)/fitted.width*image.size.width, (p.y-a.y)/fitted.height*image.size.height)
                                         calibrationPixelDistance = Double(pixelDistance)
+                                    } else if editLinesMode {
+                                        activeHandle = nil
+                                        activeMeasurementID = nil
                                     } else {
                                         guard let a = dragStart else { return }
                                         let b = p
@@ -273,7 +290,7 @@ struct PhotoEditorView: View {
             }
             .frame(maxHeight: .infinity)
             .overlay(alignment: .topLeading) {
-                Text(isCalibrating ? "Проведите линию по известному размеру" : "Проведите пальцем от начала до конца размера")
+                Text(isCalibrating ? "Проведите линию по известному размеру" : (editLinesMode ? "Перетащите жёлтый маркер линии" : "Проведите пальцем от начала до конца размера"))
                     .font(.caption.weight(.medium)).padding(9).background(.black.opacity(0.65), in: Capsule()).foregroundStyle(.white).padding(12)
             }
             if isCalibrating {
@@ -327,6 +344,32 @@ struct PhotoEditorView: View {
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { showMeasurements = false } } }
                 }
             }
+    }
+
+    private func nearestHandle(to point: CGPoint, in imageRect: CGRect) -> (id: UUID, handle: String)? {
+        var best: (id: UUID, handle: String, distance: CGFloat)?
+        for item in currentPhoto.measurements {
+            let a = CGPoint(x: imageRect.minX + item.startX * imageRect.width, y: imageRect.minY + item.startY * imageRect.height)
+            let b = CGPoint(x: imageRect.minX + item.endX * imageRect.width, y: imageRect.minY + item.endY * imageRect.height)
+            for candidate in [("start", a), ("end", b)] {
+                let distance = hypot(candidate.1.x - point.x, candidate.1.y - point.y)
+                if distance < 28 && (best == nil || distance < best!.distance) {
+                    best = (item.id, candidate.0, distance)
+                }
+            }
+        }
+        guard let best else { return nil }
+        return (best.id, best.handle)
+    }
+
+    private func updateHandle(id: UUID, handle: String, point: CGPoint, imageRect: CGRect) {
+        let x = Double((point.x - imageRect.minX) / imageRect.width)
+        let y = Double((point.y - imageRect.minY) / imageRect.height)
+        store.updatePhoto(photo, projectID: projectID) { record in
+            guard let index = record.measurements.firstIndex(where: { $0.id == id }) else { return }
+            if handle == "start" { record.measurements[index].startX = x; record.measurements[index].startY = y }
+            else { record.measurements[index].endX = x; record.measurements[index].endY = y }
+        }
     }
 
     private func fitRect(imageSize: CGSize, in size: CGSize) -> CGRect {
