@@ -1,0 +1,26 @@
+name: iOS build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | head -40
+      - name: Build for iOS device (unsigned)
+        run: |
+          xcodebuild \
+            -project ZameryPro.xcodeproj \
+            -scheme ZameryPro \
+            -sdk iphoneos \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            build
