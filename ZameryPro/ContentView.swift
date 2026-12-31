@@ -369,6 +369,14 @@ struct PhotoEditorView: View {
             guard let index = record.measurements.firstIndex(where: { $0.id == id }) else { return }
             if handle == "start" { record.measurements[index].startX = x; record.measurements[index].startY = y }
             else { record.measurements[index].endX = x; record.measurements[index].endY = y }
+            if let pixels = record.calibrationPixels, let millimeters = record.calibrationMM, pixels > 0 {
+                let item = record.measurements[index]
+                let dx = (item.endX - item.startX) * imagePixelWidth
+                let dy = (item.endY - item.startY) * imagePixelHeight
+                let value = hypot(dx, dy) / pixels * millimeters
+                record.measurements[index].valueMM = value
+                record.measurements[index].label = String(format: "%.0f мм", value)
+            }
         }
     }
 
