@@ -212,6 +212,8 @@ struct PhotoEditorView: View {
     @State private var editLinesMode = false
     @State private var activeHandle: String?
     @State private var activeMeasurementID: UUID?
+    @State private var activeTool = "line"
+    @State private var polygonPoints: [CGPoint] = []
 
     private var currentPhoto: PhotoRecord {
         store.projects.first(where: { $0.id == projectID })?.photos.first(where: { $0.id == photo.id }) ?? photo
@@ -257,15 +259,34 @@ struct PhotoEditorView: View {
                             Image(uiImage: image).resizable().scaledToFit()
                             Canvas { context, size in
                                 for item in currentPhoto.measurements {
-                                    let a = CGPoint(x: fitted.minX + item.startX * fitted.width, y: fitted.minY + item.startY * fitted.height)
-                                    let b = CGPoint(x: fitted.minX + item.endX * fitted.width, y: fitted.minY + item.endY * fitted.height)
-                                    var path = Path(); path.move(to: a); path.addLine(to: b)
-                                    context.stroke(path, with: .color(.yellow), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                                    drawHandle(context: &context, at: a)
-                                    drawHandle(context: &context, at: b)
-                                    let mid = CGPoint(x: (a.x+b.x)/2, y: (a.y+b.y)/2 - 18)
-                                    let text = Text(item.label).font(.system(size: 13, weight: .bold)).foregroundColor(.white)
-                                    context.draw(text, at: mid)
+                                    if item.kind == "area", let vertices = item.vertices, vertices.count >= 3 {
+                                        var polygon = Path()
+                                        let points = vertices.map { CGPoint(x: fitted.minX + $0.x * fitted.width, y: fitted.minY + $0.y * fitted.height) }
+                                        polygon.move(to: points[0])
+                                        for point in points.dropFirst() { polygon.addLine(to: point) }
+                                        polygon.closeSubpath()
+                                        context.fill(polygon, with: .color(.yellow.opacity(0.16)))
+                                        context.stroke(polygon, with: .color(.yellow), style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
+                                        for point in points { drawHandle(context: &context, at: point) }
+                                        let center = CGPoint(x: points.map(\\.x).reduce(0,+)/CGFloat(points.count), y: points.map(\\.y).reduce(0,+)/CGFloat(points.count))
+                                        context.draw(Text(item.label).font(.system(size: 13, weight: .bold)).foregroundColor(.white), at: center)
+                                    } else {
+                                        let a = CGPoint(x: fitted.minX + item.startX * fitted.width, y: fitted.minY + item.startY * fitted.height)
+                                        let b = CGPoint(x: fitted.minX + item.endX * fitted.width, y: fitted.minY + item.endY * fitted.height)
+                                        var path = Path(); path.move(to: a); path.addLine(to: b)
+                                        context.stroke(path, with: .color(.yellow), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                                        drawHandle(context: &context, at: a)
+                                        drawHandle(context: &context, at: b)
+                                        let mid = CGPoint(x: (a.x+b.x)/2, y: (a.y+b.y)/2 - 18)
+                                        context.draw(Text(item.label).font(.system(size: 13, weight: .bold)).foregroundColor(.white), at: mid)
+                                    }
+                                }
+                                if polygonPoints.count > 0 {
+                                    var preview = Path()
+                                    preview.move(to: polygonPoints[0])
+                                    for point in polygonPoints.dropFirst() { preview.addLine(to: point) }
+                                    context.stroke(preview, with: .color(.cyan), style: StrokeStyle(lineWidth: 2.5, dash: [6,4]))
+                                    for point in polygonPoints { drawHandle(context: &context, at: point) }
                                 }
                                 if let a = dragStart, let b = dragEnd {
                                     var path = Path(); path.move(to: a); path.addLine(to: b)
@@ -279,9 +300,13 @@ struct PhotoEditorView: View {
                                 }
                             }
                             .contentShape(Rectangle())
+                            .onTapGesture { location in
+                                guard activeTool == "area", !navigationMode, !isCalibrating else { return }
+                                polygonPoints.append(clamp(location, to: fitted))
+                            }
                             .gesture(DragGesture(minimumDistance: 1)
                                 .onChanged { value in
-                                    guard !navigationMode else { return }
+                                    guard !navigationMode, activeTool == "line" else { return }
                                     let p = clamp(value.location, to: fitted)
                                     if isCalibrating {
                                         if firstPoint == nil { firstPoint = clamp(value.startLocation, to: fitted) }
@@ -372,13 +397,24 @@ struct PhotoEditorView: View {
                     }
                 }.padding().background(Color(red: 0.10, green: 0.12, blue: 0.15))
             } else {
-                HStack {
-                    Button { showMeasurements = true } label: { Label("\(currentPhoto.measurements.count) линий", systemImage: "ruler") }
-                    Spacer()
-                    Button { store.updatePhoto(photo, projectID: projectID) { if !$0.measurements.isEmpty { $0.measurements.removeLast() } } } label: { Label("Отменить", systemImage: "arrow.uturn.backward") }
-                        .disabled(currentPhoto.measurements.isEmpty)
-                    Button { store.updatePhoto(photo, projectID: projectID) { $0.measurements.removeAll() } } label: { Image(systemName: "trash") }
-                        .disabled(currentPhoto.measurements.isEmpty)
+                VStack(spacing: 9) {
+                    HStack {
+                        Button { activeTool = "line"; polygonPoints.removeAll() } label: { Label("Линия", systemImage: "ruler").foregroundStyle(activeTool == "line" ? .yellow : .white) }
+                        Button { activeTool = "area"; polygonPoints.removeAll() } label: { Label("Площадь", systemImage: "polygon").foregroundStyle(activeTool == "area" ? .yellow : .white) }
+                        Spacer()
+                        if activeTool == "area" {
+                            Button("Готово") { finishArea() }.disabled(polygonPoints.count < 3)
+                            Button("Сброс") { polygonPoints.removeAll() }
+                        }
+                    }
+                    HStack {
+                        Button { showMeasurements = true } label: { Label("\(currentPhoto.measurements.count) элементов", systemImage: "list.bullet") }
+                        Spacer()
+                        Button { store.updatePhoto(photo, projectID: projectID) { if !$0.measurements.isEmpty { $0.measurements.removeLast() } } } label: { Label("Отменить", systemImage: "arrow.uturn.backward") }
+                            .disabled(currentPhoto.measurements.isEmpty)
+                        Button { store.updatePhoto(photo, projectID: projectID) { $0.measurements.removeAll() }; polygonPoints.removeAll() } label: { Image(systemName: "trash") }
+                            .disabled(currentPhoto.measurements.isEmpty && polygonPoints.isEmpty)
+                    }
                 }.padding().background(Color(red: 0.10, green: 0.12, blue: 0.15))
             }
         }.background(.black).foregroundStyle(.white)
@@ -412,6 +448,34 @@ struct PhotoEditorView: View {
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { showMeasurements = false } } }
                 }
             }
+    }
+
+    private func finishArea() {
+        guard polygonPoints.count >= 3 else { return }
+        let vertices = polygonPoints.map { NormalizedPoint(x: Double($0.x / max(1, editorImageRect.width)), y: Double($0.y / max(1, editorImageRect.height))) }
+        let imageWidth = imagePixelWidth
+        let imageHeight = imagePixelHeight
+        var twiceArea = 0.0
+        for index in vertices.indices {
+            let next = vertices[(index + 1) % vertices.count]
+            twiceArea += vertices[index].x * imageWidth * next.y * imageHeight - next.x * imageWidth * vertices[index].y * imageHeight
+        }
+        let pixelArea = abs(twiceArea) / 2
+        let areaMM2: Double
+        if let pixels = currentPhoto.calibrationPixels, let mm = currentPhoto.calibrationMM, pixels > 0 {
+            areaMM2 = pixelArea * pow(mm / pixels, 2)
+        } else { areaMM2 = 0 }
+        let label = areaMM2 > 0 ? String(format: "%.3f м²", areaMM2 / 1_000_000) : "Площадь · настройте масштаб"
+        let first = vertices[0]
+        let last = vertices[vertices.count - 1]
+        let item = Measurement(startX: first.x, startY: first.y, endX: last.x, endY: last.y, valueMM: 0, label: label, kind: "area", vertices: vertices, areaMM2: areaMM2)
+        store.updatePhoto(photo, projectID: projectID) { $0.measurements.append(item) }
+        polygonPoints.removeAll()
+        activeTool = "line"
+    }
+
+    private var editorImageRect: CGRect {
+        .zero
     }
 
     private func nearestHandle(to point: CGPoint, in imageRect: CGRect) -> (id: UUID, handle: String)? {
