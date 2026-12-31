@@ -331,7 +331,7 @@ struct PhotoEditorView: View {
             }
             .frame(maxHeight: .infinity)
             .overlay(alignment: .topLeading) {
-                Text(isCalibrating ? "Проведите линию по известному размеру" : (editLinesMode ? "Перетащите жёлтый маркер линии" : "Проведите пальцем от начала до конца размера"))
+                Text(isCalibrating ? "Проведите линию по известному размеру" : (editLinesMode ? "Перетащите жёлтый маркер линии" : (navigationMode ? "Перемещайте увеличенное фото" : "Проведите пальцем от начала до конца размера")))
                     .font(.caption.weight(.medium)).padding(9).background(.black.opacity(0.65), in: Capsule()).foregroundStyle(.white).padding(12)
             }
             if isCalibrating {
@@ -379,11 +379,11 @@ struct PhotoEditorView: View {
                         ForEach(currentPhoto.measurements) { item in
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(item.label).font(.headline)
+                                    Text(item.label == "Настройте масштаб" ? item.label : formattedMeasurement(item.valueMM)).font(.headline)
                                     Text(formattedMeasurement(item.valueMM, precision: 1)).font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                Button { editingMeasurement = item; editingLabel = item.label; editingValue = String(format: "%.1f", item.valueMM) } label: { Image(systemName: "pencil") }
+                                Button { editingMeasurement = item; editingLabel = item.label; editingValue = String(format: "%.1f", item.valueMM / unitFactor) } label: { Image(systemName: "pencil") }
                                 Button(role: .destructive) { store.deleteMeasurement(item, from: photo, projectID: projectID) } label: { Image(systemName: "trash") }
                             }
                         }
