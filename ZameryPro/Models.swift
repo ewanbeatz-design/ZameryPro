@@ -202,6 +202,17 @@ final class ProjectStore: ObservableObject {
                                     UIColor.systemYellow.setFill()
                                     dot.fill()
                                 }
+                            } else if measurement.kind == "angle", let vertices = measurement.vertices, vertices.count == 3 {
+                                let points = vertices.map { CGPoint(x: imageRect.minX + $0.x * imageRect.width, y: imageRect.minY + $0.y * imageRect.height) }
+                                line.move(to: points[0]); line.addLine(to: points[1]); line.addLine(to: points[2])
+                                UIColor.systemYellow.setStroke()
+                                line.lineWidth = 2.2
+                                line.stroke()
+                                for point in points {
+                                    let dot = UIBezierPath(ovalIn: CGRect(x: point.x - 3.5, y: point.y - 3.5, width: 7, height: 7))
+                                    UIColor.systemYellow.setFill()
+                                    dot.fill()
+                                }
                             } else {
                                 line.move(to: a); line.addLine(to: b)
                                 UIColor.systemOrange.setStroke()
