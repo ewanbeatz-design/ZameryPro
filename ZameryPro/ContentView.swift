@@ -470,7 +470,18 @@ struct PhotoEditorView: View {
               let pixels = calibrationPixelDistance, pixels > 0,
               let entered=Double(calibration.replacingOccurrences(of:",",with:".")), entered>0 else { return }
         let mm = entered * unitFactor
-        store.updatePhoto(photo,projectID:projectID) { $0.calibrationPixels=pixels; $0.calibrationMM=mm }
+        store.updatePhoto(photo,projectID:projectID) { record in
+            record.calibrationPixels = pixels
+            record.calibrationMM = mm
+            for index in record.measurements.indices {
+                let item = record.measurements[index]
+                let dx = (item.endX - item.startX) * imagePixelWidth
+                let dy = (item.endY - item.startY) * imagePixelHeight
+                let value = hypot(dx, dy) / pixels * mm
+                record.measurements[index].valueMM = value
+                record.measurements[index].label = formattedMeasurement(value)
+            }
+        }
         isCalibrating=false; calibration=""; firstPoint=nil; secondPoint=nil; calibrationPixelDistance=nil
     }
 }
