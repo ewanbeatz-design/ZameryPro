@@ -12,6 +12,8 @@ struct ContentView: View {
     @State private var showCamera = false
     @State private var showShare = false
     @State private var shareURL: URL?
+    @State private var renameTarget: ProjectRecord?
+    @State private var renameValue = ""
 
     var body: some View {
         NavigationStack {
@@ -45,6 +47,11 @@ struct ContentView: View {
                 }.presentationDetents([.medium])
             }
             .sheet(isPresented: $showCamera) { CameraPicker { image in if let project = selectedProject, let data = image.jpegData(compressionQuality: 0.92) { store.addPhoto(data: data, title: "Снимок", to: project.id) } }.ignoresSafeArea() }
+            .alert("Переименовать проект", isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
+                TextField("Название проекта", text: $renameValue)
+                Button("Отмена", role: .cancel) { renameTarget = nil }
+                Button("Сохранить") { if let target = renameTarget { store.renameProject(target, to: renameValue) }; renameTarget = nil }
+            }
             .sheet(isPresented: $showShare) {
                 if let shareURL { ShareSheet(items: [shareURL]) }
             }
@@ -89,6 +96,9 @@ struct ContentView: View {
                                 Spacer()
                                 Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
                             }.padding(.vertical, 7)
+                        }.contextMenu {
+                            Button { renameTarget = project; renameValue = project.name } label: { Label("Переименовать", systemImage: "pencil") }
+                            Button(role: .destructive) { store.delete(project) } label: { Label("Удалить проект", systemImage: "trash") }
                         }.swipeActions {
                             Button(role: .destructive) { store.delete(project) } label: { Label("Удалить", systemImage: "trash") }
                         }
@@ -162,6 +172,7 @@ struct PhotoEditorView: View {
     @State private var isCalibrating = false
     @State private var isDrawing = false
     @State private var zoom: CGFloat = 1
+    @State private var showMeasurements = false
 
     private var currentPhoto: PhotoRecord {
         store.projects.first(where: { $0.id == projectID })?.photos.first(where: { $0.id == photo.id }) ?? photo
@@ -173,6 +184,7 @@ struct PhotoEditorView: View {
                 Button(action: close) { Image(systemName: "chevron.left") }
                 Spacer()
                 Text(photo.title).font(.headline)
+                    .lineLimit(1)
                 Spacer()
                 Button { isCalibrating = true; firstPoint = nil; secondPoint = nil; calibrationPixelDistance = nil; dragStart = nil; dragEnd = nil } label: {
                     Label("Масштаб", systemImage: "ruler").font(.subheadline.weight(.semibold))
@@ -265,7 +277,7 @@ struct PhotoEditorView: View {
                 }.padding().background(Color(red: 0.10, green: 0.12, blue: 0.15))
             } else {
                 HStack {
-                    Label("\(currentPhoto.measurements.count) линий", systemImage: "ruler")
+                    Button { showMeasurements = true } label: { Label("\(currentPhoto.measurements.count) линий", systemImage: "ruler") }
                     Spacer()
                     Button { store.updatePhoto(photo, projectID: projectID) { if !$0.measurements.isEmpty { $0.measurements.removeLast() } } } label: { Label("Отменить", systemImage: "arrow.uturn.backward") }
                         .disabled(currentPhoto.measurements.isEmpty)
@@ -274,6 +286,24 @@ struct PhotoEditorView: View {
                 }.padding().background(Color(red: 0.10, green: 0.12, blue: 0.15))
             }
         }.background(.black).foregroundStyle(.white)
+            .sheet(isPresented: $showMeasurements) {
+                NavigationStack {
+                    List {
+                        ForEach(currentPhoto.measurements) { item in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(item.label).font(.headline)
+                                    Text(String(format: "%.1f мм", item.valueMM)).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button(role: .destructive) { store.deleteMeasurement(item, from: photo, projectID: projectID) } label: { Image(systemName: "trash") }
+                            }
+                        }
+                    }
+                    .navigationTitle("Замеры")
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { showMeasurements = false } } }
+                }
+            }
     }
 
     private func fitRect(imageSize: CGSize, in size: CGSize) -> CGRect {
