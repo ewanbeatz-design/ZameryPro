@@ -187,14 +187,31 @@ final class ProjectStore: ObservableObject {
                             let a = CGPoint(x: imageRect.minX + measurement.startX * imageRect.width, y: imageRect.minY + measurement.startY * imageRect.height)
                             let b = CGPoint(x: imageRect.minX + measurement.endX * imageRect.width, y: imageRect.minY + measurement.endY * imageRect.height)
                             let line = UIBezierPath()
-                            line.move(to: a); line.addLine(to: b)
-                            UIColor.systemOrange.setStroke()
-                            line.lineWidth = 2.2
-                            line.stroke()
-                            for point in [a, b] {
-                                let dot = UIBezierPath(ovalIn: CGRect(x: point.x - 3.5, y: point.y - 3.5, width: 7, height: 7))
-                                UIColor.systemOrange.setFill()
-                                dot.fill()
+                            if measurement.kind == "area", let vertices = measurement.vertices, vertices.count >= 3 {
+                                let points = vertices.map { CGPoint(x: imageRect.minX + $0.x * imageRect.width, y: imageRect.minY + $0.y * imageRect.height) }
+                                line.move(to: points[0])
+                                for point in points.dropFirst() { line.addLine(to: point) }
+                                line.close()
+                                UIColor.systemYellow.withAlphaComponent(0.16).setFill()
+                                line.fill()
+                                UIColor.systemYellow.setStroke()
+                                line.lineWidth = 2.2
+                                line.stroke()
+                                for point in points {
+                                    let dot = UIBezierPath(ovalIn: CGRect(x: point.x - 3.5, y: point.y - 3.5, width: 7, height: 7))
+                                    UIColor.systemYellow.setFill()
+                                    dot.fill()
+                                }
+                            } else {
+                                line.move(to: a); line.addLine(to: b)
+                                UIColor.systemOrange.setStroke()
+                                line.lineWidth = 2.2
+                                line.stroke()
+                                for point in [a, b] {
+                                    let dot = UIBezierPath(ovalIn: CGRect(x: point.x - 3.5, y: point.y - 3.5, width: 7, height: 7))
+                                    UIColor.systemOrange.setFill()
+                                    dot.fill()
+                                }
                             }
                             let caption = measurement.label as NSString
                             let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: 11), .foregroundColor: UIColor.white]
