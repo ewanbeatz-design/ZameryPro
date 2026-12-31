@@ -59,6 +59,20 @@ final class ProjectStore: ObservableObject {
         touch(index)
     }
 
+    func renamePhoto(_ photo: PhotoRecord, in projectID: UUID, to title: String) {
+        let cleaned = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        updatePhoto(photo, projectID: projectID) { $0.title = cleaned }
+    }
+
+    func updateMeasurement(_ measurement: Measurement, in photo: PhotoRecord, projectID: UUID, label: String, valueMM: Double) {
+        updatePhoto(photo, projectID: projectID) { item in
+            guard let index = item.measurements.firstIndex(where: { $0.id == measurement.id }) else { return }
+            item.measurements[index].label = label
+            item.measurements[index].valueMM = valueMM
+        }
+    }
+
     func deleteMeasurement(_ measurement: Measurement, from photo: PhotoRecord, projectID: UUID) {
         updatePhoto(photo, projectID: projectID) { $0.measurements.removeAll { $0.id == measurement.id } }
     }
