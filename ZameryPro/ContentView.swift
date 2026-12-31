@@ -14,6 +14,8 @@ struct ContentView: View {
     @State private var shareURL: URL?
     @State private var renameTarget: ProjectRecord?
     @State private var renameValue = ""
+    @State private var photoRenameTarget: PhotoRecord?
+    @State private var photoRenameValue = ""
 
     var body: some View {
         NavigationStack {
@@ -51,6 +53,11 @@ struct ContentView: View {
                 TextField("Название проекта", text: $renameValue)
                 Button("Отмена", role: .cancel) { renameTarget = nil }
                 Button("Сохранить") { if let target = renameTarget { store.renameProject(target, to: renameValue) }; renameTarget = nil }
+            }
+            .alert("Переименовать фотографию", isPresented: Binding(get: { photoRenameTarget != nil }, set: { if !$0 { photoRenameTarget = nil } })) {
+                TextField("Название фотографии", text: $photoRenameValue)
+                Button("Отмена", role: .cancel) { photoRenameTarget = nil }
+                Button("Сохранить") { if let target = photoRenameTarget, let project = selectedProject { store.renamePhoto(target, in: project.id, to: photoRenameValue) }; photoRenameTarget = nil }
             }
             .sheet(isPresented: $showShare) {
                 if let shareURL { ShareSheet(items: [shareURL]) }
@@ -139,6 +146,7 @@ struct ContentView: View {
                                         Text("\(photo.measurements.count) замеров").font(.caption).foregroundStyle(.secondary)
                                     }.frame(maxWidth: .infinity, alignment: .leading)
                                 }.contextMenu {
+                                    Button { photoRenameTarget = photo; photoRenameValue = photo.title } label: { Label("Переименовать", systemImage: "pencil") }
                                     Button { store.duplicate(photo, in: project.id) } label: { Label("Дублировать", systemImage: "plus.square.on.square") }
                                     Button(role: .destructive) { store.removePhoto(photo, from: project.id) } label: { Label("Удалить", systemImage: "trash") }
                                 }
@@ -173,6 +181,9 @@ struct PhotoEditorView: View {
     @State private var isDrawing = false
     @State private var zoom: CGFloat = 1
     @State private var showMeasurements = false
+    @State private var editingMeasurement: Measurement?
+    @State private var editingLabel = ""
+    @State private var editingValue = ""
 
     private var currentPhoto: PhotoRecord {
         store.projects.first(where: { $0.id == projectID })?.photos.first(where: { $0.id == photo.id }) ?? photo
@@ -286,6 +297,17 @@ struct PhotoEditorView: View {
                 }.padding().background(Color(red: 0.10, green: 0.12, blue: 0.15))
             }
         }.background(.black).foregroundStyle(.white)
+            .alert("Изменить замер", isPresented: Binding(get: { editingMeasurement != nil }, set: { if !$0 { editingMeasurement = nil } })) {
+                TextField("Подпись", text: $editingLabel)
+                TextField("Размер в мм", text: $editingValue).keyboardType(.decimalPad)
+                Button("Отмена", role: .cancel) { editingMeasurement = nil }
+                Button("Сохранить") {
+                    if let target = editingMeasurement, let value = Double(editingValue.replacingOccurrences(of: ",", with: ".")) {
+                        store.updateMeasurement(target, in: photo, projectID: projectID, label: editingLabel, valueMM: value)
+                    }
+                    editingMeasurement = nil
+                }
+            }
             .sheet(isPresented: $showMeasurements) {
                 NavigationStack {
                     List {
@@ -296,6 +318,7 @@ struct PhotoEditorView: View {
                                     Text(String(format: "%.1f мм", item.valueMM)).font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
+                                Button { editingMeasurement = item; editingLabel = item.label; editingValue = String(format: "%.1f", item.valueMM) } label: { Image(systemName: "pencil") }
                                 Button(role: .destructive) { store.deleteMeasurement(item, from: photo, projectID: projectID) } label: { Image(systemName: "trash") }
                             }
                         }
