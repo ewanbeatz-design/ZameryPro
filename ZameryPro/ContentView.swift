@@ -16,6 +16,8 @@ struct ContentView: View {
     @State private var renameValue = ""
     @State private var photoRenameTarget: PhotoRecord?
     @State private var photoRenameValue = ""
+    @State private var showBackupImporter = false
+    @State private var backupError = ""
 
     var body: some View {
         NavigationStack {
@@ -62,6 +64,17 @@ struct ContentView: View {
             .sheet(isPresented: $showShare) {
                 if let shareURL { ShareSheet(items: [shareURL]) }
             }
+            .fileImporter(isPresented: $showBackupImporter, allowedContentTypes: [.json]) { result in
+                do {
+                    let url = try result.get()
+                    try store.importBackup(from: url)
+                } catch {
+                    backupError = "Не удалось восстановить резервную копию. Проверьте файл и попробуйте снова."
+                }
+            }
+            .alert("Ошибка резервной копии", isPresented: Binding(get: { !backupError.isEmpty }, set: { if !$0 { backupError = "" } })) {
+                Button("OK") { backupError = "" }
+            } message: { Text(backupError) }
             .onChange(of: pickerItem) { _, item in
                 Task {
                     guard let data = try? await item?.loadTransferable(type: Data.self),
@@ -80,7 +93,14 @@ struct ContentView: View {
                     Text("Ваши проекты").font(.title2.bold())
                 }
                 Spacer()
-                Button { showCreate = true } label: {
+                Menu {
+                    Button { showCreate = true } label: { Label("Новый проект", systemImage: "plus") }
+                    Button {
+                        if let url = store.exportBackup() { shareURL = url; showShare = true }
+                        else { backupError = "Не удалось создать резервную копию." }
+                    } label: { Label("Экспорт резервной копии", systemImage: "square.and.arrow.up") }
+                    Button { showBackupImporter = true } label: { Label("Восстановить из копии", systemImage: "square.and.arrow.down") }
+                } label: {
                     Image(systemName: "plus").font(.headline).foregroundStyle(.white)
                         .frame(width: 46, height: 46).background(Color.blue, in: Circle())
                 }
