@@ -9,6 +9,7 @@ struct ContentView: View {
     @State private var selectedProject: ProjectRecord?
     @State private var selectedPhoto: PhotoRecord?
     @State private var pickerItem: PhotosPickerItem?
+    @State private var showCamera = false
     @State private var showShare = false
     @State private var shareURL: URL?
 
@@ -43,6 +44,7 @@ struct ContentView: View {
                         }
                 }.presentationDetents([.medium])
             }
+            .sheet(isPresented: $showCamera) { CameraPicker { image in if let project = selectedProject, let data = image.jpegData(compressionQuality: 0.92) { store.addPhoto(data: data, title: "Снимок", to: project.id) } }.ignoresSafeArea() }
             .sheet(isPresented: $showShare) {
                 if let shareURL { ShareSheet(items: [shareURL]) }
             }
