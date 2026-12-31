@@ -269,7 +269,7 @@ struct PhotoEditorView: View {
                                         context.fill(polygon, with: .color(.yellow.opacity(0.16)))
                                         context.stroke(polygon, with: .color(.yellow), style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
                                         for point in points { drawHandle(context: &context, at: point) }
-                                        let center = CGPoint(x: points.map(\\.x).reduce(0,+)/CGFloat(points.count), y: points.map(\\.y).reduce(0,+)/CGFloat(points.count))
+                                        let center = CGPoint(x: points.map { $0.x }.reduce(0,+)/CGFloat(points.count), y: points.map { $0.y }.reduce(0,+)/CGFloat(points.count))
                                         context.draw(Text(item.label).font(.system(size: 13, weight: .bold)).foregroundColor(.white), at: center)
                                     } else {
                                         let a = CGPoint(x: fitted.minX + item.startX * fitted.width, y: fitted.minY + item.startY * fitted.height)
