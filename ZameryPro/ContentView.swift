@@ -179,7 +179,11 @@ struct PhotoEditorView: View {
     @State private var dragEnd: CGPoint?
     @State private var isCalibrating = false
     @State private var isDrawing = false
-    @State private var zoom: CGFloat = 1
+    @State private var zoomScale: CGFloat = 1
+    @State private var savedZoomScale: CGFloat = 1
+    @State private var panOffset: CGSize = .zero
+    @State private var savedPanOffset: CGSize = .zero
+    @State private var navigationMode = false
     @State private var showMeasurements = false
     @State private var editingMeasurement: Measurement?
     @State private var editingLabel = ""
@@ -203,7 +207,23 @@ struct PhotoEditorView: View {
                 Button { editLinesMode.toggle(); isCalibrating = false; activeHandle = nil; activeMeasurementID = nil } label: {
                     Label(editLinesMode ? "Готово" : "Править", systemImage: editLinesMode ? "checkmark" : "point.topleft.down.to.point.bottomright.curvepath")
                 }
-                Button { isCalibrating = true; editLinesMode = false; firstPoint = nil; secondPoint = nil; calibrationPixelDistance = nil; dragStart = nil; dragEnd = nil } label: {
+                Button {
+                    navigationMode.toggle()
+                    editLinesMode = false
+                    isCalibrating = false
+                    activeHandle = nil
+                    activeMeasurementID = nil
+                } label: {
+                    Label(navigationMode ? "Замер" : "Навигация", systemImage: navigationMode ? "ruler" : "hand.draw")
+                        .font(.subheadline.weight(.semibold))
+                }
+                Button {
+                    zoomScale = 1
+                    savedZoomScale = 1
+                    panOffset = .zero
+                    savedPanOffset = .zero
+                } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
+                Button { isCalibrating = true; editLinesMode = false; navigationMode = false; firstPoint = nil; secondPoint = nil; calibrationPixelDistance = nil; dragStart = nil; dragEnd = nil } label: {
                     Label("Масштаб", systemImage: "ruler").font(.subheadline.weight(.semibold))
                 }
             }.padding().background(Color(red: 0.10, green: 0.12, blue: 0.15))
@@ -240,6 +260,7 @@ struct PhotoEditorView: View {
                             .contentShape(Rectangle())
                             .gesture(DragGesture(minimumDistance: 1)
                                 .onChanged { value in
+                                    guard !navigationMode else { return }
                                     let p = clamp(value.location, to: fitted)
                                     if isCalibrating {
                                         if firstPoint == nil { firstPoint = clamp(value.startLocation, to: fitted) }
@@ -258,6 +279,7 @@ struct PhotoEditorView: View {
                                     }
                                 }
                                 .onEnded { value in
+                                    guard !navigationMode else { return }
                                     let p = clamp(value.location, to: fitted)
                                     if isCalibrating {
                                         let a = firstPoint ?? clamp(value.startLocation, to: fitted)
@@ -285,6 +307,24 @@ struct PhotoEditorView: View {
                                     }
                                 })
                         }
+                        .scaleEffect(zoomScale)
+                        .offset(panOffset)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .contentShape(Rectangle())
+                        .simultaneousGesture(
+                            MagnificationGesture()
+                                .onChanged { value in zoomScale = min(max(savedZoomScale * value, 1), 5) }
+                                .onEnded { _ in savedZoomScale = zoomScale }
+                        )
+                        .simultaneousGesture(
+                            DragGesture(minimumDistance: 2)
+                                .onChanged { value in
+                                    guard navigationMode else { return }
+                                    panOffset = CGSize(width: savedPanOffset.width + value.translation.width,
+                                                       height: savedPanOffset.height + value.translation.height)
+                                }
+                                .onEnded { _ in if navigationMode { savedPanOffset = panOffset } }
+                        )
                     }
                 }
             }
