@@ -214,6 +214,7 @@ struct PhotoEditorView: View {
     @State private var activeMeasurementID: UUID?
     @State private var activeTool = "line"
     @State private var polygonPoints: [CGPoint] = []
+    @State private var displayedImageRect: CGRect = .zero
 
     private var currentPhoto: PhotoRecord {
         store.projects.first(where: { $0.id == projectID })?.photos.first(where: { $0.id == photo.id }) ?? photo
@@ -371,6 +372,8 @@ struct PhotoEditorView: View {
                                 }
                                 .onEnded { _ in if navigationMode { savedPanOffset = panOffset } }
                         )
+                        .onAppear { displayedImageRect = fitted }
+                        .onChange(of: geo.size) { _, _ in displayedImageRect = fitted }
                     }
                 }
             }
@@ -452,7 +455,7 @@ struct PhotoEditorView: View {
 
     private func finishArea() {
         guard polygonPoints.count >= 3 else { return }
-        let vertices = polygonPoints.map { NormalizedPoint(x: Double($0.x / max(1, editorImageRect.width)), y: Double($0.y / max(1, editorImageRect.height))) }
+        let vertices = polygonPoints.map { NormalizedPoint(x: Double(($0.x - displayedImageRect.minX) / max(1, displayedImageRect.width)), y: Double(($0.y - displayedImageRect.minY) / max(1, displayedImageRect.height))) }
         let imageWidth = imagePixelWidth
         let imageHeight = imagePixelHeight
         var twiceArea = 0.0
@@ -472,10 +475,6 @@ struct PhotoEditorView: View {
         store.updatePhoto(photo, projectID: projectID) { $0.measurements.append(item) }
         polygonPoints.removeAll()
         activeTool = "line"
-    }
-
-    private var editorImageRect: CGRect {
-        .zero
     }
 
     private func nearestHandle(to point: CGPoint, in imageRect: CGRect) -> (id: UUID, handle: String)? {
