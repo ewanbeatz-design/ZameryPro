@@ -2,6 +2,11 @@ import Foundation
 import SwiftUI
 import UIKit
 
+struct NormalizedPoint: Codable {
+    var x: Double
+    var y: Double
+}
+
 struct Measurement: Identifiable, Codable {
     var id = UUID()
     var startX: Double
@@ -10,6 +15,10 @@ struct Measurement: Identifiable, Codable {
     var endY: Double
     var valueMM: Double
     var label: String
+    var kind: String? = "line"
+    var vertices: [NormalizedPoint]? = nil
+    var areaMM2: Double? = nil
+    var angleDegrees: Double? = nil
 }
 
 struct PhotoRecord: Identifiable, Codable {
