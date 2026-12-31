@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 struct Measurement: Identifiable, Codable {
     var id = UUID()
@@ -102,7 +103,30 @@ final class ProjectStore: ObservableObject {
                         let rect = CGRect(x: 32, y: 70, width: 531, height: 690)
                         let scale = min(rect.width / image.size.width, rect.height / image.size.height)
                         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-                        image.draw(in: CGRect(x: rect.midX - size.width/2, y: rect.midY - size.height/2, width: size.width, height: size.height))
+                        let imageRect = CGRect(x: rect.midX - size.width/2, y: rect.midY - size.height/2, width: size.width, height: size.height)
+                        image.draw(in: imageRect)
+                        for measurement in photo.measurements {
+                            let a = CGPoint(x: imageRect.minX + measurement.startX * imageRect.width, y: imageRect.minY + measurement.startY * imageRect.height)
+                            let b = CGPoint(x: imageRect.minX + measurement.endX * imageRect.width, y: imageRect.minY + measurement.endY * imageRect.height)
+                            let line = UIBezierPath()
+                            line.move(to: a); line.addLine(to: b)
+                            UIColor.systemOrange.setStroke()
+                            line.lineWidth = 2.2
+                            line.stroke()
+                            for point in [a, b] {
+                                let dot = UIBezierPath(ovalIn: CGRect(x: point.x - 3.5, y: point.y - 3.5, width: 7, height: 7))
+                                UIColor.systemOrange.setFill()
+                                dot.fill()
+                            }
+                            let caption = measurement.label as NSString
+                            let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: 11), .foregroundColor: UIColor.white]
+                            let textSize = caption.size(withAttributes: attrs)
+                            let center = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+                            let textRect = CGRect(x: center.x - textSize.width / 2 - 4, y: center.y - textSize.height / 2 - 3, width: textSize.width + 8, height: textSize.height + 6)
+                            UIColor.black.withAlphaComponent(0.75).setFill()
+                            UIBezierPath(roundedRect: textRect, cornerRadius: 4).fill()
+                            caption.draw(in: CGRect(x: textRect.minX + 4, y: textRect.minY + 3, width: textSize.width, height: textSize.height), withAttributes: attrs)
+                        }
                     }
                     let summary = photo.measurements.map { "\($0.label): \(Int($0.valueMM)) мм" }.joined(separator: "   ")
                     (summary as NSString).draw(at: CGPoint(x: 32, y: 780), withAttributes: [.font: UIFont.systemFont(ofSize: 11)])
