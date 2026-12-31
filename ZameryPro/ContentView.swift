@@ -106,12 +106,15 @@ struct ContentView: View {
                 HStack {
                     Text("\(project.photos.count) фотографий").font(.subheadline).foregroundStyle(.secondary)
                     Spacer()
+                    Button { showCamera = true } label: {
+                        Label("Камера", systemImage: "camera").font(.subheadline.weight(.semibold))
+                    }
                     PhotosPicker(selection: $pickerItem, matching: .images) {
-                        Label("Добавить фото", systemImage: "plus").font(.subheadline.weight(.semibold))
+                        Label("Галерея", systemImage: "photo").font(.subheadline.weight(.semibold))
                     }
                 }.padding(.horizontal)
                 if project.photos.isEmpty {
-                    ContentUnavailableView("Добавьте фотографии", systemImage: "camera", description: Text("Выберите снимки из галереи. Съёмка камерой будет доступна в следующем обновлении."))
+                    ContentUnavailableView("Добавьте фотографии", systemImage: "camera", description: Text("Снимите объект камерой или выберите готовые фотографии из галереи."))
                     Spacer()
                 } else {
                     ScrollView {
@@ -153,6 +156,7 @@ struct PhotoEditorView: View {
     @State private var calibration = ""
     @State private var firstPoint: CGPoint?
     @State private var secondPoint: CGPoint?
+    @State private var calibrationPixelDistance: Double?
     @State private var dragStart: CGPoint?
     @State private var dragEnd: CGPoint?
     @State private var isCalibrating = false
@@ -170,7 +174,7 @@ struct PhotoEditorView: View {
                 Spacer()
                 Text(photo.title).font(.headline)
                 Spacer()
-                Button { isCalibrating = true; firstPoint = nil; secondPoint = nil; dragStart = nil; dragEnd = nil } label: {
+                Button { isCalibrating = true; firstPoint = nil; secondPoint = nil; calibrationPixelDistance = nil; dragStart = nil; dragEnd = nil } label: {
                     Label("Масштаб", systemImage: "ruler").font(.subheadline.weight(.semibold))
                 }
             }.padding().background(Color(red: 0.10, green: 0.12, blue: 0.15))
@@ -209,7 +213,7 @@ struct PhotoEditorView: View {
                                 .onChanged { value in
                                     let p = clamp(value.location, to: fitted)
                                     if isCalibrating {
-                                        if firstPoint == nil { firstPoint = p }
+                                        if firstPoint == nil { firstPoint = clamp(value.startLocation, to: fitted) }
                                         secondPoint = p
                                     } else {
                                         if dragStart == nil { dragStart = p }
@@ -219,7 +223,11 @@ struct PhotoEditorView: View {
                                 .onEnded { value in
                                     let p = clamp(value.location, to: fitted)
                                     if isCalibrating {
-                                        if firstPoint == nil { firstPoint = p } else { secondPoint = p }
+                                        let a = firstPoint ?? clamp(value.startLocation, to: fitted)
+                                        firstPoint = a
+                                        secondPoint = p
+                                        let pixelDistance = hypot((p.x-a.x)/fitted.width*image.size.width, (p.y-a.y)/fitted.height*image.size.height)
+                                        calibrationPixelDistance = Double(pixelDistance)
                                     } else {
                                         guard let a = dragStart else { return }
                                         let b = p
@@ -249,7 +257,7 @@ struct PhotoEditorView: View {
                 VStack(spacing: 10) {
                     TextField("Известное расстояние, мм", text: $calibration).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
                     HStack {
-                        Button("Отмена") { isCalibrating=false; firstPoint=nil; secondPoint=nil }
+                        Button("Отмена") { isCalibrating=false; firstPoint=nil; secondPoint=nil; calibrationPixelDistance=nil }
                         Spacer()
                         Button("Сохранить масштаб") { saveCalibration() }.buttonStyle(.borderedProminent)
                             .disabled(firstPoint == nil || secondPoint == nil || Double(calibration.replacingOccurrences(of:",",with:".")) == nil)
@@ -293,13 +301,11 @@ struct PhotoEditorView: View {
         return Double(image.size.height)
     }
     private func saveCalibration() {
-        guard let a=firstPoint, let b=secondPoint, let mm=Double(calibration.replacingOccurrences(of:",",with:".")), mm>0,
-              let data=store.imageData(for:photo), let image=UIImage(data:data) else { return }
-        let rect=fitRect(imageSize:image.size,in:UIScreen.main.bounds.size)
-        let pixels=hypot((b.x-a.x)/rect.width*image.size.width,(b.y-a.y)/rect.height*image.size.height)
-        guard pixels>0 else { return }
+        guard firstPoint != nil, secondPoint != nil,
+              let pixels = calibrationPixelDistance, pixels > 0,
+              let mm=Double(calibration.replacingOccurrences(of:",",with:".")), mm>0 else { return }
         store.updatePhoto(photo,projectID:projectID) { $0.calibrationPixels=pixels; $0.calibrationMM=mm }
-        isCalibrating=false; calibration=""; firstPoint=nil; secondPoint=nil
+        isCalibrating=false; calibration=""; firstPoint=nil; secondPoint=nil; calibrationPixelDistance=nil
     }
 }
 
