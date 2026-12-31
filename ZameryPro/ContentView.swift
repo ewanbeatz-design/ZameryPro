@@ -215,6 +215,7 @@ struct PhotoEditorView: View {
     @State private var activeTool = "line"
     @State private var polygonPoints: [CGPoint] = []
     @State private var displayedImageRect: CGRect = .zero
+    @State private var anglePoints: [CGPoint] = []
 
     private var currentPhoto: PhotoRecord {
         store.projects.first(where: { $0.id == projectID })?.photos.first(where: { $0.id == photo.id }) ?? photo
@@ -271,6 +272,13 @@ struct PhotoEditorView: View {
                                         for point in points { drawHandle(context: &context, at: point) }
                                         let center = CGPoint(x: points.map { $0.x }.reduce(0,+)/CGFloat(points.count), y: points.map { $0.y }.reduce(0,+)/CGFloat(points.count))
                                         context.draw(Text(item.label).font(.system(size: 13, weight: .bold)).foregroundColor(.white), at: center)
+                                    } else if item.kind == "angle", let vertices = item.vertices, vertices.count == 3 {
+                                        let points = vertices.map { CGPoint(x: fitted.minX + $0.x * fitted.width, y: fitted.minY + $0.y * fitted.height) }
+                                        var anglePath = Path()
+                                        anglePath.move(to: points[0]); anglePath.addLine(to: points[1]); anglePath.addLine(to: points[2])
+                                        context.stroke(anglePath, with: .color(.yellow), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                                        for point in points { drawHandle(context: &context, at: point) }
+                                        context.draw(Text(item.label).font(.system(size: 13, weight: .bold)).foregroundColor(.white), at: CGPoint(x: points[1].x, y: points[1].y - 22))
                                     } else {
                                         let a = CGPoint(x: fitted.minX + item.startX * fitted.width, y: fitted.minY + item.startY * fitted.height)
                                         let b = CGPoint(x: fitted.minX + item.endX * fitted.width, y: fitted.minY + item.endY * fitted.height)
@@ -289,6 +297,13 @@ struct PhotoEditorView: View {
                                     context.stroke(preview, with: .color(.cyan), style: StrokeStyle(lineWidth: 2.5, dash: [6,4]))
                                     for point in polygonPoints { drawHandle(context: &context, at: point) }
                                 }
+                                if !anglePoints.isEmpty {
+                                    var preview = Path()
+                                    preview.move(to: anglePoints[0])
+                                    for point in anglePoints.dropFirst() { preview.addLine(to: point) }
+                                    context.stroke(preview, with: .color(.orange), style: StrokeStyle(lineWidth: 3, dash: [5,4]))
+                                    for point in anglePoints { drawHandle(context: &context, at: point) }
+                                }
                                 if let a = dragStart, let b = dragEnd {
                                     var path = Path(); path.move(to: a); path.addLine(to: b)
                                     context.stroke(path, with: .color(.cyan), style: StrokeStyle(lineWidth: 3, dash: [6,4]))
@@ -302,8 +317,13 @@ struct PhotoEditorView: View {
                             }
                             .contentShape(Rectangle())
                             .onTapGesture { location in
-                                guard activeTool == "area", !navigationMode, !isCalibrating else { return }
-                                polygonPoints.append(clamp(location, to: fitted))
+                                guard !navigationMode, !isCalibrating else { return }
+                                let point = clamp(location, to: fitted)
+                                if activeTool == "area" { polygonPoints.append(point) }
+                                if activeTool == "angle" {
+                                    anglePoints.append(point)
+                                    if anglePoints.count == 3 { finishAngle() }
+                                }
                             }
                             .gesture(DragGesture(minimumDistance: 1)
                                 .onChanged { value in
@@ -403,11 +423,15 @@ struct PhotoEditorView: View {
                 VStack(spacing: 9) {
                     HStack {
                         Button { activeTool = "line"; polygonPoints.removeAll() } label: { Label("Линия", systemImage: "ruler").foregroundStyle(activeTool == "line" ? .yellow : .white) }
-                        Button { activeTool = "area"; polygonPoints.removeAll() } label: { Label("Площадь", systemImage: "polygon").foregroundStyle(activeTool == "area" ? .yellow : .white) }
+                        Button { activeTool = "area"; polygonPoints.removeAll(); anglePoints.removeAll() } label: { Label("Площадь", systemImage: "polygon").foregroundStyle(activeTool == "area" ? .yellow : .white) }
+                        Button { activeTool = "angle"; polygonPoints.removeAll(); anglePoints.removeAll() } label: { Label("Угол", systemImage: "angle").foregroundStyle(activeTool == "angle" ? .yellow : .white) }
                         Spacer()
                         if activeTool == "area" {
                             Button("Готово") { finishArea() }.disabled(polygonPoints.count < 3)
                             Button("Сброс") { polygonPoints.removeAll() }
+                        } else if activeTool == "angle" {
+                            Text("\(anglePoints.count)/3 точки").font(.caption).foregroundStyle(.secondary)
+                            Button("Сброс") { anglePoints.removeAll() }
                         }
                     }
                     HStack {
@@ -415,8 +439,8 @@ struct PhotoEditorView: View {
                         Spacer()
                         Button { store.updatePhoto(photo, projectID: projectID) { if !$0.measurements.isEmpty { $0.measurements.removeLast() } } } label: { Label("Отменить", systemImage: "arrow.uturn.backward") }
                             .disabled(currentPhoto.measurements.isEmpty)
-                        Button { store.updatePhoto(photo, projectID: projectID) { $0.measurements.removeAll() }; polygonPoints.removeAll() } label: { Image(systemName: "trash") }
-                            .disabled(currentPhoto.measurements.isEmpty && polygonPoints.isEmpty)
+                        Button { store.updatePhoto(photo, projectID: projectID) { $0.measurements.removeAll() }; polygonPoints.removeAll(); anglePoints.removeAll() } label: { Image(systemName: "trash") }
+                            .disabled(currentPhoto.measurements.isEmpty && polygonPoints.isEmpty && anglePoints.isEmpty)
                     }
                 }.padding().background(Color(red: 0.10, green: 0.12, blue: 0.15))
             }
@@ -451,6 +475,23 @@ struct PhotoEditorView: View {
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { showMeasurements = false } } }
                 }
             }
+    }
+
+    private func finishAngle() {
+        guard anglePoints.count == 3 else { return }
+        let vertices = anglePoints.map { NormalizedPoint(x: Double(($0.x - displayedImageRect.minX) / max(1, displayedImageRect.width)), y: Double(($0.y - displayedImageRect.minY) / max(1, displayedImageRect.height))) }
+        let a = CGPoint(x: (vertices[0].x - vertices[1].x) * imagePixelWidth, y: (vertices[0].y - vertices[1].y) * imagePixelHeight)
+        let b = CGPoint(x: (vertices[2].x - vertices[1].x) * imagePixelWidth, y: (vertices[2].y - vertices[1].y) * imagePixelHeight)
+        let denominator = hypot(a.x, a.y) * hypot(b.x, b.y)
+        guard denominator > 0 else { anglePoints.removeAll(); return }
+        let cosine = max(-1, min(1, (a.x * b.x + a.y * b.y) / denominator))
+        let degrees = acos(cosine) * 180 / .pi
+        let first = vertices[0]
+        let last = vertices[2]
+        let item = Measurement(startX: first.x, startY: first.y, endX: last.x, endY: last.y, valueMM: 0, label: String(format: "%.1f°", degrees), kind: "angle", vertices: vertices, angleDegrees: degrees)
+        store.updatePhoto(photo, projectID: projectID) { $0.measurements.append(item) }
+        anglePoints.removeAll()
+        activeTool = "line"
     }
 
     private func finishArea() {
