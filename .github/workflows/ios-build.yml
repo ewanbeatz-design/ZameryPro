@@ -11,9 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
-        run: |
-          xcodebuild -version
-          xcrun simctl list devices available | head -40
+        run: xcodebuild -version
       - name: Build for iOS device (unsigned)
         run: |
           xcodebuild \
@@ -22,5 +20,18 @@ jobs:
             -sdk iphoneos \
             -configuration Release \
             -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             build
+      - name: Package unsigned app for inspection
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/ZameryPro.app"
+          test -d "$APP_PATH"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" ZameryPro-unsigned-app.zip
+      - name: Upload unsigned app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZameryPro-unsigned-app
+          path: ZameryPro-unsigned-app.zip
+          if-no-files-found: error
+          retention-days: 14
