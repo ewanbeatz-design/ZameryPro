@@ -51,6 +51,18 @@ final class ProjectStore: ObservableObject {
         save()
     }
 
+    func renameProject(_ project: ProjectRecord, to name: String) {
+        guard let index = projects.firstIndex(where: { $0.id == project.id }) else { return }
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        projects[index].name = cleaned
+        touch(index)
+    }
+
+    func deleteMeasurement(_ measurement: Measurement, from photo: PhotoRecord, projectID: UUID) {
+        updatePhoto(photo, projectID: projectID) { $0.measurements.removeAll { $0.id == measurement.id } }
+    }
+
     func delete(_ project: ProjectRecord) {
         for photo in project.photos { try? fm.removeItem(at: root.appendingPathComponent(photo.fileName)) }
         projects.removeAll { $0.id == project.id }
