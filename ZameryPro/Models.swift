@@ -99,7 +99,17 @@ final class ProjectStore: ObservableObject {
     func duplicate(_ photo: PhotoRecord, in projectID: UUID) {
         guard let index = projects.firstIndex(where: { $0.id == projectID }),
               let data = imageData(for: photo) else { return }
-        addPhoto(data: data, title: photo.title + " — копия", to: projectID)
+        var copy = photo
+        let newFileName = UUID().uuidString + ".jpg"
+        do {
+            try data.write(to: root.appendingPathComponent(newFileName), options: .atomic)
+            copy.id = UUID()
+            copy.fileName = newFileName
+            copy.title = photo.title + " — копия"
+            copy.createdAt = Date()
+            projects[index].photos.append(copy)
+            touch(index)
+        } catch { }
     }
 
     func updatePhoto(_ photo: PhotoRecord, projectID: UUID, _ change: (inout PhotoRecord) -> Void) {
