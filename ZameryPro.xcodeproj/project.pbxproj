@@ -1,0 +1,27 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+  A00000000000000000000001 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600;}; buildConfigurationList = A00000000000000000000010; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base,); mainGroup = A00000000000000000000002; productRefGroup = A00000000000000000000004; projectDirPath = ""; projectRoot = ""; targets = (A00000000000000000000020,);};
+  A00000000000000000000002 = {isa = PBXGroup; children = (A00000000000000000000003,A00000000000000000000004,); sourceTree = "<group>";};
+  A00000000000000000000003 = {isa = PBXGroup; children = (A00000000000000000000030,A00000000000000000000031,A00000000000000000000032,); path = ZameryPro; sourceTree = "<group>";};
+  A00000000000000000000004 = {isa = PBXGroup; children = (A00000000000000000000021,); name = Products; sourceTree = "<group>";};
+  A00000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000011,A00000000000000000000012,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+  A00000000000000000000011 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0;}; name = Debug;};
+  A00000000000000000000012 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0;}; name = Release;};
+  A00000000000000000000020 = {isa = PBXNativeTarget; buildConfigurationList = A00000000000000000000040; buildPhases = (A00000000000000000000041,A00000000000000000000042,A00000000000000000000043,); buildRules = (); dependencies = (); name = ZameryPro; productName = ZameryPro; productReference = A00000000000000000000021; productType = "com.apple.product-type.application";};
+  A00000000000000000000021 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ZameryPro.app; sourceTree = BUILT_PRODUCTS_DIR;};
+  A00000000000000000000030 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZameryProApp.swift; sourceTree = "<group>";};
+  A00000000000000000000031 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>";};
+  A00000000000000000000032 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>";};
+  A00000000000000000000041 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+  A00000000000000000000042 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+  A00000000000000000000043 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+  A00000000000000000000040 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000044,A00000000000000000000045,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+  A00000000000000000000044 = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Замеры.про"; INFOPLIST_KEY_NSCameraUsageDescription = "Камера нужна для съёмки объектов и замеров."; INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Фото нужны для создания замеров."; INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Разрешите сохранять обработанные материалы."; PRODUCT_BUNDLE_IDENTIFIER = ru.zamerypro.ios; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_EMIT_LOC_STRINGS = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; IPHONEOS_DEPLOYMENT_TARGET = 17.0;}; name = Debug;};
+  A00000000000000000000045 = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Замеры.про"; INFOPLIST_KEY_NSCameraUsageDescription = "Камера нужна для съёмки объектов и замеров."; INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Фото нужны для создания замеров."; INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Разрешите сохранять обработанные материалы."; PRODUCT_BUNDLE_IDENTIFIER = ru.zamerypro.ios; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_EMIT_LOC_STRINGS = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; IPHONEOS_DEPLOYMENT_TARGET = 17.0;}; name = Release;};
+ };
+ rootObject = A00000000000000000000001;
+}
