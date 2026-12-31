@@ -172,6 +172,7 @@ struct PhotoEditorView: View {
     let photo: PhotoRecord
     let close: () -> Void
     @State private var calibration = ""
+    @State private var displayUnit = "мм"
     @State private var firstPoint: CGPoint?
     @State private var secondPoint: CGPoint?
     @State private var calibrationPixelDistance: Double?
@@ -300,7 +301,7 @@ struct PhotoEditorView: View {
                                         let ex = (b.x-fitted.minX)/fitted.width
                                         let ey = (b.y-fitted.minY)/fitted.height
                                         let measured = measurementValue(from: a, to: b, imageRect: fitted)
-                                        let label = measured > 0 ? String(format: "%.0f мм", measured) : "Настройте масштаб"
+                                        let label = measured > 0 ? formattedMeasurement(measured) : "Настройте масштаб"
                                         let item = Measurement(startX: sx, startY: sy, endX: ex, endY: ey, valueMM: measured, label: label)
                                         store.updatePhoto(photo, projectID: projectID) { $0.measurements.append(item) }
                                         dragStart=nil; dragEnd=nil
@@ -335,7 +336,14 @@ struct PhotoEditorView: View {
             }
             if isCalibrating {
                 VStack(spacing: 10) {
-                    TextField("Известное расстояние, мм", text: $calibration).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                    HStack {
+                        TextField("Известное расстояние", text: $calibration).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                        Picker("Единица", selection: $displayUnit) {
+                            Text("мм").tag("мм")
+                            Text("см").tag("см")
+                            Text("м").tag("м")
+                        }.pickerStyle(.segmented).frame(width: 150)
+                    }
                     HStack {
                         Button("Отмена") { isCalibrating=false; firstPoint=nil; secondPoint=nil; calibrationPixelDistance=nil }
                         Spacer()
@@ -356,11 +364,11 @@ struct PhotoEditorView: View {
         }.background(.black).foregroundStyle(.white)
             .alert("Изменить замер", isPresented: Binding(get: { editingMeasurement != nil }, set: { if !$0 { editingMeasurement = nil } })) {
                 TextField("Подпись", text: $editingLabel)
-                TextField("Размер в мм", text: $editingValue).keyboardType(.decimalPad)
+                TextField("Размер в \(displayUnit)", text: $editingValue).keyboardType(.decimalPad)
                 Button("Отмена", role: .cancel) { editingMeasurement = nil }
                 Button("Сохранить") {
                     if let target = editingMeasurement, let value = Double(editingValue.replacingOccurrences(of: ",", with: ".")) {
-                        store.updateMeasurement(target, in: photo, projectID: projectID, label: editingLabel, valueMM: value)
+                        store.updateMeasurement(target, in: photo, projectID: projectID, label: editingLabel, valueMM: value * unitFactor)
                     }
                     editingMeasurement = nil
                 }
@@ -372,7 +380,7 @@ struct PhotoEditorView: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(item.label).font(.headline)
-                                    Text(String(format: "%.1f мм", item.valueMM)).font(.caption).foregroundStyle(.secondary)
+                                    Text(formattedMeasurement(item.valueMM, precision: 1)).font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Button { editingMeasurement = item; editingLabel = item.label; editingValue = String(format: "%.1f", item.valueMM) } label: { Image(systemName: "pencil") }
@@ -415,7 +423,7 @@ struct PhotoEditorView: View {
                 let dy = (item.endY - item.startY) * imagePixelHeight
                 let value = hypot(dx, dy) / pixels * millimeters
                 record.measurements[index].valueMM = value
-                record.measurements[index].label = String(format: "%.0f мм", value)
+                record.measurements[index].label = formattedMeasurement(value)
             }
         }
     }
@@ -444,10 +452,24 @@ struct PhotoEditorView: View {
         guard let data=store.imageData(for:photo), let image=UIImage(data:data) else { return 0 }
         return Double(image.size.height)
     }
+    private var unitFactor: Double {
+        switch displayUnit {
+        case "см": return 10
+        case "м": return 1000
+        default: return 1
+        }
+    }
+
+    private func formattedMeasurement(_ millimeters: Double, precision: Int = 0) -> String {
+        let value = millimeters / unitFactor
+        return String(format: "%.*f %@", precision, value, displayUnit)
+    }
+
     private func saveCalibration() {
         guard firstPoint != nil, secondPoint != nil,
               let pixels = calibrationPixelDistance, pixels > 0,
-              let mm=Double(calibration.replacingOccurrences(of:",",with:".")), mm>0 else { return }
+              let entered=Double(calibration.replacingOccurrences(of:",",with:".")), entered>0 else { return }
+        let mm = entered * unitFactor
         store.updatePhoto(photo,projectID:projectID) { $0.calibrationPixels=pixels; $0.calibrationMM=mm }
         isCalibrating=false; calibration=""; firstPoint=nil; secondPoint=nil; calibrationPixelDistance=nil
     }
