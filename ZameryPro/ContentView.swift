@@ -480,11 +480,13 @@ struct PhotoEditorView: View {
     private func finishAngle() {
         guard anglePoints.count == 3 else { return }
         let vertices = anglePoints.map { NormalizedPoint(x: Double(($0.x - displayedImageRect.minX) / max(1, displayedImageRect.width)), y: Double(($0.y - displayedImageRect.minY) / max(1, displayedImageRect.height))) }
-        let a = CGPoint(x: (vertices[0].x - vertices[1].x) * imagePixelWidth, y: (vertices[0].y - vertices[1].y) * imagePixelHeight)
-        let b = CGPoint(x: (vertices[2].x - vertices[1].x) * imagePixelWidth, y: (vertices[2].y - vertices[1].y) * imagePixelHeight)
-        let denominator = hypot(a.x, a.y) * hypot(b.x, b.y)
+        let ax = (vertices[0].x - vertices[1].x) * imagePixelWidth
+        let ay = (vertices[0].y - vertices[1].y) * imagePixelHeight
+        let bx = (vertices[2].x - vertices[1].x) * imagePixelWidth
+        let by = (vertices[2].y - vertices[1].y) * imagePixelHeight
+        let denominator = hypot(ax, ay) * hypot(bx, by)
         guard denominator > 0 else { anglePoints.removeAll(); return }
-        let cosine = max(-1, min(1, (a.x * b.x + a.y * b.y) / denominator))
+        let cosine = max(-1, min(1, (ax * bx + ay * by) / denominator))
         let degrees = acos(cosine) * 180 / .pi
         let first = vertices[0]
         let last = vertices[2]
