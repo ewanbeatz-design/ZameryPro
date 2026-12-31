@@ -153,8 +153,15 @@ struct PhotoEditorView: View {
     @State private var calibration = ""
     @State private var firstPoint: CGPoint?
     @State private var secondPoint: CGPoint?
+    @State private var dragStart: CGPoint?
+    @State private var dragEnd: CGPoint?
     @State private var isCalibrating = false
+    @State private var isDrawing = false
     @State private var zoom: CGFloat = 1
+
+    private var currentPhoto: PhotoRecord {
+        store.projects.first(where: { $0.id == projectID })?.photos.first(where: { $0.id == photo.id }) ?? photo
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -163,75 +170,136 @@ struct PhotoEditorView: View {
                 Spacer()
                 Text(photo.title).font(.headline)
                 Spacer()
-                Button { isCalibrating.toggle(); firstPoint = nil; secondPoint = nil } label: {
-                    Text(isCalibrating ? "Отмена" : "Масштаб").font(.subheadline.weight(.semibold))
+                Button { isCalibrating = true; firstPoint = nil; secondPoint = nil; dragStart = nil; dragEnd = nil } label: {
+                    Label("Масштаб", systemImage: "ruler").font(.subheadline.weight(.semibold))
                 }
-            }.padding()
+            }.padding().background(Color(red: 0.10, green: 0.12, blue: 0.15))
             ZStack {
                 Color.black
                 if let data = store.imageData(for: photo), let image = UIImage(data: data) {
                     GeometryReader { geo in
-                        Image(uiImage: image).resizable().scaledToFit()
-                            .overlay {
-                                Canvas { context, size in
-                                    if let a = firstPoint, let b = secondPoint {
-                                        var path = Path(); path.move(to: a); path.addLine(to: b)
-                                        context.stroke(path, with: .color(.yellow), lineWidth: 3)
-                                        [a,b].forEach { p in context.fill(Path(ellipseIn: CGRect(x:p.x-5,y:p.y-5,width:10,height:10)), with: .color(.yellow)) }
-                                    }
+                        let fitted = fitRect(imageSize: image.size, in: geo.size)
+                        ZStack {
+                            Image(uiImage: image).resizable().scaledToFit()
+                            Canvas { context, size in
+                                for item in currentPhoto.measurements {
+                                    let a = CGPoint(x: fitted.minX + item.startX * fitted.width, y: fitted.minY + item.startY * fitted.height)
+                                    let b = CGPoint(x: fitted.minX + item.endX * fitted.width, y: fitted.minY + item.endY * fitted.height)
+                                    var path = Path(); path.move(to: a); path.addLine(to: b)
+                                    context.stroke(path, with: .color(.yellow), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                                    drawHandle(context: &context, at: a)
+                                    drawHandle(context: &context, at: b)
+                                    let mid = CGPoint(x: (a.x+b.x)/2, y: (a.y+b.y)/2 - 18)
+                                    let text = Text(item.label).font(.system(size: 13, weight: .bold)).foregroundColor(.white)
+                                    context.draw(text, at: mid)
+                                }
+                                if let a = dragStart, let b = dragEnd {
+                                    var path = Path(); path.move(to: a); path.addLine(to: b)
+                                    context.stroke(path, with: .color(.cyan), style: StrokeStyle(lineWidth: 3, dash: [6,4]))
+                                    drawHandle(context: &context, at: a); drawHandle(context: &context, at: b)
+                                }
+                                if isCalibrating, let a = firstPoint, let b = secondPoint {
+                                    var path = Path(); path.move(to: a); path.addLine(to: b)
+                                    context.stroke(path, with: .color(.green), lineWidth: 3)
+                                    drawHandle(context: &context, at: a); drawHandle(context: &context, at: b)
                                 }
                             }
                             .contentShape(Rectangle())
-                            .gesture(DragGesture(minimumDistance: 0).onEnded { v in
-                                let p = v.location
-                                if isCalibrating {
-                                    if firstPoint == nil { firstPoint = p } else { secondPoint = p }
-                                } else {
-                                    addMeasurement(point: p, size: geo.size)
+                            .gesture(DragGesture(minimumDistance: 1)
+                                .onChanged { value in
+                                    let p = clamp(value.location, to: fitted)
+                                    if isCalibrating {
+                                        if firstPoint == nil { firstPoint = p }
+                                        secondPoint = p
+                                    } else {
+                                        if dragStart == nil { dragStart = p }
+                                        dragEnd = p
+                                    }
                                 }
-                            })
+                                .onEnded { value in
+                                    let p = clamp(value.location, to: fitted)
+                                    if isCalibrating {
+                                        if firstPoint == nil { firstPoint = p } else { secondPoint = p }
+                                    } else {
+                                        guard let a = dragStart else { return }
+                                        let b = p
+                                        let dx = b.x-a.x, dy = b.y-a.y
+                                        guard hypot(dx,dy) > 8 else { dragStart=nil; dragEnd=nil; return }
+                                        let sx = (a.x-fitted.minX)/fitted.width
+                                        let sy = (a.y-fitted.minY)/fitted.height
+                                        let ex = (b.x-fitted.minX)/fitted.width
+                                        let ey = (b.y-fitted.minY)/fitted.height
+                                        let measured = measurementValue(from: a, to: b, imageRect: fitted)
+                                        let label = measured > 0 ? String(format: "%.0f мм", measured) : "Настройте масштаб"
+                                        let item = Measurement(startX: sx, startY: sy, endX: ex, endY: ey, valueMM: measured, label: label)
+                                        store.updatePhoto(photo, projectID: projectID) { $0.measurements.append(item) }
+                                        dragStart=nil; dragEnd=nil
+                                    }
+                                })
+                        }
                     }
                 }
             }
             .frame(maxHeight: .infinity)
             .overlay(alignment: .topLeading) {
-                Text(isCalibrating ? "Отметьте две точки известного расстояния" : "Нажмите на фото, чтобы добавить отметку")
-                    .font(.caption).padding(8).background(.black.opacity(0.6), in: Capsule()).foregroundStyle(.white).padding(12)
+                Text(isCalibrating ? "Проведите линию по известному размеру" : "Проведите пальцем от начала до конца размера")
+                    .font(.caption.weight(.medium)).padding(9).background(.black.opacity(0.65), in: Capsule()).foregroundStyle(.white).padding(12)
             }
             if isCalibrating {
-                HStack {
-                    TextField("Расстояние, мм", text: $calibration).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
-                    Button("Сохранить") { saveCalibration() }.buttonStyle(.borderedProminent).disabled(firstPoint == nil || secondPoint == nil || Double(calibration.replacingOccurrences(of:",",with:".")) == nil)
-                }.padding()
+                VStack(spacing: 10) {
+                    TextField("Известное расстояние, мм", text: $calibration).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                    HStack {
+                        Button("Отмена") { isCalibrating=false; firstPoint=nil; secondPoint=nil }
+                        Spacer()
+                        Button("Сохранить масштаб") { saveCalibration() }.buttonStyle(.borderedProminent)
+                            .disabled(firstPoint == nil || secondPoint == nil || Double(calibration.replacingOccurrences(of:",",with:".")) == nil)
+                    }
+                }.padding().background(Color(red: 0.10, green: 0.12, blue: 0.15))
             } else {
                 HStack {
-                    Label("Замеры: \(photo.measurements.count)", systemImage: "ruler")
+                    Label("\(currentPhoto.measurements.count) линий", systemImage: "ruler")
                     Spacer()
-                    Button("Отменить последний") {
-                        store.updatePhoto(photo, projectID: projectID) { if !$0.measurements.isEmpty { $0.measurements.removeLast() } }
-                    }.disabled(photo.measurements.isEmpty)
-                }.padding()
+                    Button { store.updatePhoto(photo, projectID: projectID) { if !$0.measurements.isEmpty { $0.measurements.removeLast() } } } label: { Label("Отменить", systemImage: "arrow.uturn.backward") }
+                        .disabled(currentPhoto.measurements.isEmpty)
+                    Button { store.updatePhoto(photo, projectID: projectID) { $0.measurements.removeAll() } } label: { Image(systemName: "trash") }
+                        .disabled(currentPhoto.measurements.isEmpty)
+                }.padding().background(Color(red: 0.10, green: 0.12, blue: 0.15))
             }
-        }.background(Color.black).foregroundStyle(.white)
+        }.background(.black).foregroundStyle(.white)
     }
 
+    private func fitRect(imageSize: CGSize, in size: CGSize) -> CGRect {
+        let scale = min(size.width/imageSize.width, size.height/imageSize.height)
+        let w = imageSize.width*scale, h = imageSize.height*scale
+        return CGRect(x:(size.width-w)/2, y:(size.height-h)/2, width:w, height:h)
+    }
+    private func clamp(_ point: CGPoint, to rect: CGRect) -> CGPoint {
+        CGPoint(x:min(max(point.x,rect.minX),rect.maxX), y:min(max(point.y,rect.minY),rect.maxY))
+    }
+    private func drawHandle(context: inout GraphicsContext, at point: CGPoint) {
+        context.fill(Path(ellipseIn:CGRect(x:point.x-4,y:point.y-4,width:8,height:8)),with:.color(.yellow))
+    }
+    private func measurementValue(from a: CGPoint, to b: CGPoint, imageRect: CGRect) -> Double {
+        guard let px=currentPhoto.calibrationPixels, let mm=currentPhoto.calibrationMM, px>0 else { return 0 }
+        let normalizedDistance = hypot((b.x-a.x)/imageRect.width*imagePixelWidth, (b.y-a.y)/imageRect.height*imagePixelHeight)
+        return normalizedDistance/px*mm
+    }
+    private var imagePixelWidth: Double {
+        guard let data=store.imageData(for:photo), let image=UIImage(data:data) else { return 0 }
+        return Double(image.size.width)
+    }
+    private var imagePixelHeight: Double {
+        guard let data=store.imageData(for:photo), let image=UIImage(data:data) else { return 0 }
+        return Double(image.size.height)
+    }
     private func saveCalibration() {
-        guard let a = firstPoint, let b = secondPoint,
-              let mm = Double(calibration.replacingOccurrences(of:",",with:".")) else { return }
-        let pixels = hypot(b.x-a.x, b.y-a.y)
-        store.updatePhoto(photo, projectID: projectID) { $0.calibrationPixels = pixels; $0.calibrationMM = mm }
-        isCalibrating = false; calibration = ""
-    }
-
-    private func addMeasurement(point: CGPoint, size: CGSize) {
-        let value: Double
-        if let px = photo.calibrationPixels, let mm = photo.calibrationMM, px > 0 {
-            value = Double(size.width) / px * mm
-        } else { value = 0 }
-        let m = Measurement(startX: Double(point.x/size.width), startY: Double(point.y/size.height),
-                            endX: Double(point.x/size.width), endY: Double(point.y/size.height),
-                            valueMM: value, label: value > 0 ? "\(Int(value)) мм" : "Точка — задайте масштаб")
-        store.updatePhoto(photo, projectID: projectID) { $0.measurements.append(m) }
+        guard let a=firstPoint, let b=secondPoint, let mm=Double(calibration.replacingOccurrences(of:",",with:".")), mm>0,
+              let data=store.imageData(for:photo), let image=UIImage(data:data) else { return }
+        let rect=fitRect(imageSize:image.size,in:UIScreen.main.bounds.size)
+        let pixels=hypot((b.x-a.x)/rect.width*image.size.width,(b.y-a.y)/rect.height*image.size.height)
+        guard pixels>0 else { return }
+        store.updatePhoto(photo,projectID:projectID) { $0.calibrationPixels=pixels; $0.calibrationMM=mm }
+        isCalibrating=false; calibration=""; firstPoint=nil; secondPoint=nil
     }
 }
 
