@@ -126,6 +126,39 @@ final class ProjectStore: ObservableObject {
         touch(p)
     }
 
+    func exportBackup() -> URL? {
+        let photoPayloads = projects.flatMap { project in
+            project.photos.compactMap { photo -> BackupPhoto? in
+                guard let data = imageData(for: photo) else { return nil }
+                return BackupPhoto(fileName: photo.fileName, data: data.base64EncodedString())
+            }
+        }
+        let backup = ProjectBackup(version: 1, createdAt: Date(), projects: projects, photos: photoPayloads)
+        do {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let data = try encoder.encode(backup)
+            let url = root.appendingPathComponent("ZameryPro-Backup.json")
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch { return nil }
+    }
+
+    func importBackup(from url: URL) throws {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        let data = try Data(contentsOf: url)
+        let backup = try JSONDecoder().decode(ProjectBackup.self, from: data)
+        guard backup.version == 1 else { throw BackupError.unsupportedVersion }
+        var restored = backup.projects
+        for item in backup.photos {
+            guard let imageData = Data(base64Encoded: item.data) else { throw BackupError.invalidPhoto }
+            try imageData.write(to: root.appendingPathComponent(item.fileName), options: .atomic)
+        }
+        projects = restored
+        save()
+    }
+
     func exportPDF(_ project: ProjectRecord) -> URL? {
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842))
         let out = root.appendingPathComponent("Замеры-\(project.name).pdf")
@@ -182,4 +215,21 @@ final class ProjectStore: ObservableObject {
         guard let data = try? JSONEncoder().encode(projects) else { return }
         try? data.write(to: dataURL, options: .atomic)
     }
+}
+
+private struct ProjectBackup: Codable {
+    let version: Int
+    let createdAt: Date
+    let projects: [ProjectRecord]
+    let photos: [BackupPhoto]
+}
+
+private struct BackupPhoto: Codable {
+    let fileName: String
+    let data: String
+}
+
+enum BackupError: Error {
+    case unsupportedVersion
+    case invalidPhoto
 }
